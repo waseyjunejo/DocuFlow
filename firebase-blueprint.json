@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private authenticated user profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Workspace folder owned by a user",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "color": { "type": "string", "enum": ["slate", "blue", "emerald", "amber", "rose"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "color", "createdAt", "updatedAt"]
+    },
+    "Document": {
+      "title": "Document",
+      "description": "Core document metadata record",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "fileExtension": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "sizeBytes": { "type": "number" },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "currentVersionNumber": { "type": "integer" },
+        "latestStorageFileId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ocrStatus": { "type": "string", "enum": ["idle", "processing", "ready", "error"] },
+        "ocrTextPreview": { "type": "string", "maxLength": 50000 },
+        "summary": { "type": "object" },
+        "starred": { "type": "boolean" },
+        "trashed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "mimeType",
+        "fileExtension",
+        "sizeBytes",
+        "folderId",
+        "ownerId",
+        "ownerName",
+        "ownerEmail",
+        "currentVersionNumber",
+        "latestStorageFileId",
+        "ocrStatus",
+        "ocrTextPreview",
+        "summary",
+        "starred",
+        "trashed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DocumentMember": {
+      "title": "DocumentMember",
+      "description": "Collaborator permission record for a document",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["viewer", "editor"] },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "shareToken": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedBy", "inviteId", "shareToken", "createdAt", "updatedAt"]
+    },
+    "DocumentVersion": {
+      "title": "DocumentVersion",
+      "description": "Immutable snapshot of an uploaded document revision",
+      "type": "object",
+      "properties": {
+        "versionNumber": { "type": "integer" },
+        "storageFileId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "changeNote": { "type": "string", "maxLength": 400 },
+        "ocrText": { "type": "string", "maxLength": 100000 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "versionNumber",
+        "storageFileId",
+        "mimeType",
+        "sizeBytes",
+        "changeNote",
+        "ocrText",
+        "uploadedBy",
+        "uploadedByName",
+        "createdAt"
+      ]
+    },
+    "DocumentMessage": {
+      "title": "DocumentMessage",
+      "description": "Q&A chat message attached to a document",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "content", "authorId", "authorName", "createdAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Email invitation to collaborate on a document",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "role": { "type": "string", "enum": ["viewer", "editor"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "documentTitle", "ownerId", "ownerName", "targetEmail", "role", "status", "createdAt", "updatedAt"]
+    },
+    "ShareLink": {
+      "title": "ShareLink",
+      "description": "Revocable token link granting access to a document",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["viewer", "editor"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "documentTitle", "ownerId", "ownerName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "UserShare": {
+      "title": "UserShare",
+      "description": "User index of documents shared with them",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["viewer", "editor"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "documentTitle", "ownerId", "ownerName", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Private user profiles isolated by UID"
+    },
+    "/folders/{folderId}": {
+      "schema": { "$ref": "Folder" },
+      "description": "User-owned workspace folders"
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "Document" },
+      "description": "Document metadata records"
+    },
+    "/documents/{docId}/members/{memberUid}": {
+      "schema": { "$ref": "DocumentMember" },
+      "description": "Collaborator roles on a document"
+    },
+    "/documents/{docId}/versions/{versionId}": {
+      "schema": { "$ref": "DocumentVersion" },
+      "description": "Revision history snapshots for a document"
+    },
+    "/documents/{docId}/messages/{messageId}": {
+      "schema": { "$ref": "DocumentMessage" },
+      "description": "Grounded AI Q&A conversation for a document"
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "Invite" },
+      "description": "Email-based sharing invitations"
+    },
+    "/shareLinks/{token}": {
+      "schema": { "$ref": "ShareLink" },
+      "description": "Tokenized share links for documents"
+    },
+    "/userShares/{userId}/docs/{docId}": {
+      "schema": { "$ref": "UserShare" },
+      "description": "Per-user index of shared documents"
+    }
+  }
+}

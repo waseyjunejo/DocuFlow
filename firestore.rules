@@ -1,0 +1,405 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidRole(role) {
+      return role in ['viewer', 'editor'];
+    }
+
+    function isValidSummary(summary) {
+      return summary == null || (
+        summary is map &&
+        summary.keys().hasAll(['overview', 'documentType', 'keyPoints', 'actionItems']) &&
+        summary.keys().hasOnly(['overview', 'documentType', 'keyPoints', 'actionItems']) &&
+        summary.overview is string && summary.overview.size() <= 4000 &&
+        summary.documentType is string && summary.documentType.size() <= 100 &&
+        summary.keyPoints is list && summary.keyPoints.size() <= 15 &&
+        (summary.keyPoints.size() == 0 || summary.keyPoints[0] is string) &&
+        summary.actionItems is list && summary.actionItems.size() <= 15 &&
+        (summary.actionItems.size() == 0 || summary.actionItems[0] is string)
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.photoUrl is string && data.photoUrl.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'color', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'ownerId', 'color', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isValidId(data.ownerId) &&
+        data.color in ['slate', 'blue', 'emerald', 'amber', 'rose'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll([
+          'title', 'mimeType', 'fileExtension', 'sizeBytes', 'folderId',
+          'ownerId', 'ownerName', 'ownerEmail', 'currentVersionNumber',
+          'latestStorageFileId', 'ocrStatus', 'ocrTextPreview', 'summary',
+          'starred', 'trashed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'mimeType', 'fileExtension', 'sizeBytes', 'folderId',
+          'ownerId', 'ownerName', 'ownerEmail', 'currentVersionNumber',
+          'latestStorageFileId', 'ocrStatus', 'ocrTextPreview', 'summary',
+          'starred', 'trashed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+        data.fileExtension is string && data.fileExtension.size() >= 1 && data.fileExtension.size() <= 20 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 52428800 &&
+        (data.folderId == null || isValidId(data.folderId)) &&
+        isValidId(data.ownerId) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 200 &&
+        data.currentVersionNumber is int && data.currentVersionNumber >= 1 && data.currentVersionNumber <= 10000 &&
+        isValidId(data.latestStorageFileId) &&
+        data.ocrStatus in ['idle', 'processing', 'ready', 'error'] &&
+        data.ocrTextPreview is string && data.ocrTextPreview.size() <= 50000 &&
+        isValidSummary(data.summary) &&
+        data.starred is bool &&
+        data.trashed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedBy', 'inviteId', 'shareToken', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedBy', 'inviteId', 'shareToken', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidRole(data.role) &&
+        isValidId(data.addedBy) &&
+        (data.inviteId == null || isValidId(data.inviteId)) &&
+        (data.shareToken == null || isValidId(data.shareToken)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVersion(data) {
+      return data.keys().hasAll(['versionNumber', 'storageFileId', 'mimeType', 'sizeBytes', 'changeNote', 'ocrText', 'uploadedBy', 'uploadedByName', 'createdAt']) &&
+        data.keys().hasOnly(['versionNumber', 'storageFileId', 'mimeType', 'sizeBytes', 'changeNote', 'ocrText', 'uploadedBy', 'uploadedByName', 'createdAt']) &&
+        data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000 &&
+        isValidId(data.storageFileId) &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 52428800 &&
+        data.changeNote is string && data.changeNote.size() <= 400 &&
+        data.ocrText is string && data.ocrText.size() <= 100000 &&
+        isValidId(data.uploadedBy) &&
+        data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['role', 'content', 'authorId', 'authorName', 'createdAt']) &&
+        data.keys().hasOnly(['role', 'content', 'authorId', 'authorName', 'createdAt']) &&
+        data.role in ['user', 'assistant'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['documentId', 'documentTitle', 'ownerId', 'ownerName', 'targetEmail', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['documentId', 'documentTitle', 'ownerId', 'ownerName', 'targetEmail', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.documentId) &&
+        data.documentTitle is string && data.documentTitle.size() >= 1 && data.documentTitle.size() <= 200 &&
+        isValidId(data.ownerId) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 200 &&
+        isValidRole(data.role) &&
+        data.status in ['pending', 'accepted', 'revoked'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidShareLink(data) {
+      return data.keys().hasAll(['documentId', 'documentTitle', 'ownerId', 'ownerName', 'role', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['documentId', 'documentTitle', 'ownerId', 'ownerName', 'role', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.documentId) &&
+        data.documentTitle is string && data.documentTitle.size() >= 1 && data.documentTitle.size() <= 200 &&
+        isValidId(data.ownerId) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        isValidRole(data.role) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserShare(data) {
+      return data.keys().hasAll(['documentId', 'documentTitle', 'ownerId', 'ownerName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['documentId', 'documentTitle', 'ownerId', 'ownerName', 'role', 'createdAt']) &&
+        isValidId(data.documentId) &&
+        data.documentTitle is string && data.documentTitle.size() >= 1 && data.documentTitle.size() <= 200 &&
+        isValidId(data.ownerId) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        isValidRole(data.role) &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Relational Helpers ---
+    function isDocOwner(docId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/documents/$(docId)) &&
+        get(/databases/$(database)/documents/documents/$(docId)).data.ownerId == request.auth.uid;
+    }
+
+    function isDocOwnerAfter(docId) {
+      return isVerified() &&
+        existsAfter(/databases/$(database)/documents/documents/$(docId)) &&
+        getAfter(/databases/$(database)/documents/documents/$(docId)).data.ownerId == request.auth.uid;
+    }
+
+    function isDocMember(docId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/documents/$(docId)/members/$(request.auth.uid));
+    }
+
+    function isDocEditor(docId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/documents/$(docId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/documents/$(docId)/members/$(request.auth.uid)).data.role == 'editor';
+    }
+
+    function isValidInviteClaim(docId, data) {
+      return data.inviteId is string &&
+        exists(/databases/$(database)/documents/invites/$(data.inviteId)) &&
+        get(/databases/$(database)/documents/invites/$(data.inviteId)).data.documentId == docId &&
+        get(/databases/$(database)/documents/invites/$(data.inviteId)).data.targetEmail == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/invites/$(data.inviteId)).data.status == 'pending' &&
+        get(/databases/$(database)/documents/invites/$(data.inviteId)).data.role == data.role &&
+        get(/databases/$(database)/documents/invites/$(data.inviteId)).data.ownerId == data.addedBy;
+    }
+
+    function isValidShareTokenClaim(docId, data) {
+      return data.shareToken is string &&
+        exists(/databases/$(database)/documents/shareLinks/$(data.shareToken)) &&
+        get(/databases/$(database)/documents/shareLinks/$(data.shareToken)).data.documentId == docId &&
+        get(/databases/$(database)/documents/shareLinks/$(data.shareToken)).data.active == true &&
+        get(/databases/$(database)/documents/shareLinks/$(data.shareToken)).data.role == data.role &&
+        get(/databases/$(database)/documents/shareLinks/$(data.shareToken)).data.ownerId == data.addedBy;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /folders/{folderId} {
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow get: if isVerified() && isValidId(folderId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(folderId) && isValidFolder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(folderId) && isValidFolder(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(folderId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /documents/{docId} {
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow get: if isVerified() && isValidId(docId) && (existing().ownerId == request.auth.uid || isDocMember(docId));
+      allow create: if isVerified() && isValidId(docId) && isValidDocument(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().currentVersionNumber == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().folderId == null || (
+          exists(/databases/$(database)/documents/folders/$(incoming().folderId)) &&
+          get(/databases/$(database)/documents/folders/$(incoming().folderId)).data.ownerId == request.auth.uid
+        ));
+      allow update: if isVerified() && isValidId(docId) && isValidDocument(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'folderId', 'starred', 'trashed', 'currentVersionNumber',
+              'latestStorageFileId', 'mimeType', 'fileExtension', 'sizeBytes',
+              'ocrStatus', 'ocrTextPreview', 'summary', 'updatedAt'
+            ]) &&
+            (incoming().folderId == null || (
+              exists(/databases/$(database)/documents/folders/$(incoming().folderId)) &&
+              get(/databases/$(database)/documents/folders/$(incoming().folderId)).data.ownerId == request.auth.uid
+            ))
+          ) ||
+          (isDocEditor(docId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'currentVersionNumber', 'latestStorageFileId',
+              'mimeType', 'fileExtension', 'sizeBytes',
+              'ocrStatus', 'ocrTextPreview', 'summary', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(docId) && existing().ownerId == request.auth.uid;
+
+      match /members/{memberUid} {
+        allow list: if isVerified() && isValidId(docId) && isDocOwner(docId);
+        allow get: if isVerified() && isValidId(docId) && isValidId(memberUid) && (isDocOwner(docId) || request.auth.uid == memberUid);
+        allow create: if isVerified() && isValidId(docId) && isValidId(memberUid) && isValidMember(incoming()) &&
+          incoming().uid == memberUid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            (isDocOwner(docId) && incoming().addedBy == request.auth.uid) ||
+            (request.auth.uid == memberUid && (isValidInviteClaim(docId, incoming()) || isValidShareTokenClaim(docId, incoming())))
+          );
+        allow update: if isVerified() && isValidId(docId) && isValidId(memberUid) && isDocOwner(docId) &&
+          isValidMember(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().addedBy == existing().addedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(docId) && isValidId(memberUid) && (isDocOwner(docId) || request.auth.uid == memberUid);
+      }
+
+      match /versions/{versionId} {
+        allow list: if isVerified() && isValidId(docId) && (isDocOwner(docId) || isDocMember(docId));
+        allow get: if isVerified() && isValidId(docId) && isValidId(versionId) && (isDocOwner(docId) || isDocMember(docId));
+        allow create: if isVerified() && isValidId(docId) && isValidId(versionId) && isValidVersion(incoming()) &&
+          (isDocOwner(docId) || isDocOwnerAfter(docId) || isDocEditor(docId)) &&
+          incoming().uploadedBy == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if isVerified() && isValidId(docId) && isValidId(versionId) && isValidVersion(incoming()) &&
+          (isDocOwner(docId) || isDocEditor(docId)) &&
+          incoming().versionNumber == existing().versionNumber &&
+          incoming().storageFileId == existing().storageFileId &&
+          incoming().uploadedBy == existing().uploadedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['ocrText', 'changeNote']);
+        allow delete: if isVerified() && isValidId(docId) && isValidId(versionId) && isDocOwner(docId);
+      }
+
+      match /messages/{messageId} {
+        allow list: if isVerified() && isValidId(docId) && (isDocOwner(docId) || isDocMember(docId));
+        allow get: if isVerified() && isValidId(docId) && isValidId(messageId) && (isDocOwner(docId) || isDocMember(docId));
+        allow create: if isVerified() && isValidId(docId) && isValidId(messageId) && isValidMessage(incoming()) &&
+          (isDocOwner(docId) || isDocMember(docId)) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(docId) && isValidId(messageId) && (isDocOwner(docId) || existing().authorId == request.auth.uid);
+      }
+    }
+
+    match /invites/{inviteId} {
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || existing().targetEmail == request.auth.token.email.lower());
+      allow get: if isVerified() && isValidId(inviteId) && (existing().ownerId == request.auth.uid || existing().targetEmail == request.auth.token.email.lower());
+      allow create: if isVerified() && isValidId(inviteId) && isValidInvite(incoming()) &&
+        isDocOwner(incoming().documentId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(inviteId) && isValidInvite(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().documentId == existing().documentId &&
+        incoming().targetEmail == existing().targetEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'updatedAt'])) ||
+          (existing().targetEmail == request.auth.token.email.lower() &&
+            existing().status == 'pending' &&
+            incoming().status == 'accepted' &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/documents/$(existing().documentId)/members/$(request.auth.uid)))
+        );
+      allow delete: if isVerified() && isValidId(inviteId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /shareLinks/{token} {
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow get: if isVerified() && isValidId(token) && (existing().active == true || existing().ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(token) && isValidShareLink(incoming()) &&
+        isDocOwner(incoming().documentId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(token) && isValidShareLink(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().documentId == existing().documentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'documentTitle', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(token) && existing().ownerId == request.auth.uid;
+    }
+
+    match /userShares/{userId}/docs/{docId} {
+      allow list: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow get: if isVerified() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isDocOwner(docId));
+      allow create: if isVerified() && isValidId(userId) && isValidId(docId) && isValidUserShare(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().documentId == docId &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/documents/$(docId)/members/$(userId));
+      allow update: if isVerified() && isValidId(userId) && isValidId(docId) && isValidUserShare(incoming()) &&
+        (request.auth.uid == userId || isDocOwner(docId)) &&
+        incoming().documentId == existing().documentId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'documentTitle']);
+      allow delete: if isVerified() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isDocOwner(docId));
+    }
+  }
+}
